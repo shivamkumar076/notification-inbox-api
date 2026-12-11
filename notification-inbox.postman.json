@@ -1,0 +1,440 @@
+{
+  "info": {
+    "name": "Notification Inbox API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "aliceId",
+      "value": ""
+    },
+    {
+      "key": "bobId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. List alice (page 1, limit 5)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?page=1&limit=5"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test(\"5 items, all alice\", () => { pm.expect(j.data.length).to.eql(5); pm.expect(j.data.every(n => n.userId===\"alice\")).to.be.true; });",
+              "pm.test(\"Sorted newest first\", () => { const t=j.data.map(n=>n.createdAt); pm.expect(t).to.eql([...t].sort().reverse()); });",
+              "pm.collectionVariables.set(\"aliceId\", j.data[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. List alice page 2",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?page=2&limit=5"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. List limit=1000 (capped to 50)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?limit=1000"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"limit capped at 50\", () => pm.expect(pm.response.json().pagination.limit).to.eql(50));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. List bob (saves bobId)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "bob"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?limit=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"bobId\", pm.response.json().data[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Alice marks HER notification read",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications/{{aliceId}}/read"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"readAt set\", () => pm.expect(pm.response.json().readAt).to.not.be.null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. List alice unread only (hides read one)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?unread=true&limit=50"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test(\"read row hidden\", () => pm.expect(j.data.some(n => n.id===pm.collectionVariables.get(\"aliceId\"))).to.be.false);",
+              "pm.test(\"all unread\", () => pm.expect(j.data.every(n => n.readAt===null)).to.be.true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Alice marks BOB's notification -> 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications/{{bobId}}/read"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Alice marks nonexistent id -> 404 (same body)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications/does-not-exist/read"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Alice GET bob's notification -> 404 (bonus)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications/{{bobId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Alice read-all",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications/read-all"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Alice unread total = 0",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?unread=true"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"alice unread 0\", () => pm.expect(pm.response.json().pagination.total).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Bob unread total unchanged (25)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "bob"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?unread=true"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"bob unread still 25\", () => pm.expect(pm.response.json().pagination.total).to.eql(25));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. No x-user-id -> 401",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/notifications"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Invalid page=0 -> 400",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?page=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Invalid unread=maybe -> 400",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications?unread=maybe"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Public create attempt -> 404",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "x-user-id",
+            "value": "alice"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/notifications",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"bob\",\n  \"kind\": \"k\",\n  \"title\": \"t\",\n  \"body\": \"b\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
